@@ -1,0 +1,130 @@
+
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>MarzialiGest</title>
+  <link rel="manifest" href="manifest.json">
+  <style>
+    body { font-family: system-ui, -apple-system, Arial, sans-serif; margin: 16px; }
+    nav button { margin-right: 8px; }
+    section { margin-top: 16px; }
+    .card { border: 1px solid #ddd; border-radius: 8px; padding: 12px; margin-bottom: 10px; }
+    input, select, button { padding: 8px; margin: 4px 0; }
+  </style>
+</head>
+<body>
+  <h1>MarzialiGest</h1>
+  <p id="status">Non autenticato</p>
+  <div class="card">
+    <h3>Login</h3>
+    <input id="email" placeholder="email" value="manager@example.com">
+    <input id="password" placeholder="password" type="password" value="password123">
+    <button id="btnLogin">Entra</button>
+  </div>
+  <nav>
+    <button onclick="show('magazzino')">Magazzino</button>
+    <button onclick="show('ricette')">Ricette</button>
+    <button onclick="show('vendite')">Vendite</button>
+  </nav>
+
+  <section id="magazzino" style="display:none">
+    <h2>Magazzino</h2>
+    <button id="loadIngredients">Carica ingredienti</button>
+    <div id="ingredients"></div>
+    <div class="card">
+      <h3>Registra movimento</h3>
+      <input id="mov_ing_id" placeholder="ingredient_id">
+      <select id="mov_type">
+        <option value="purchase">Carico (acquisto)</option>
+        <option value="waste_out">Scarico (scarto)</option>
+      </select>
+      <input id="mov_qty" placeholder="quantità (base unit)" type="number">
+      <input id="mov_note" placeholder="nota (opzionale)">
+      <button id="btnMov">Registra</button>
+    </div>
+  </section>
+
+  <section id="ricette" style="display:none">
+    <h2>Ricette</h2>
+    <button id="loadRecipes">Carica ricette</button>
+    <div id="recipes"></div>
+  </section>
+
+  <section id="vendite" style="display:none">
+    <h2>Vendite (demo)</h2>
+    <p>In questa demo registriamo solo movimenti manuali. Nel prodotto completo lo scarico avviene dalle ricette.</p>
+  </section>
+
+  <script src="config.js"></script>
+  <script>
+  let token = null;
+  function show(id) {
+    ['magazzino','ricette','vendite'].forEach(s => document.getElementById(s).style.display='none');
+    document.getElementById(id).style.display='block';
+  }
+
+  async function login() {
+    const body = new URLSearchParams();
+    body.append('username', document.getElementById('email').value);
+    body.append('password', document.getElementById('password').value);
+    const res = await fetch(API_URL + '/auth/login', {
+      method: 'POST', headers: {'Content-Type':'application/x-www-form-urlencoded'}, body
+    });
+    if (!res.ok) { alert('Login fallito'); return; }
+    const data = await res.json();
+    token = data.access_token;
+    document.getElementById('status').textContent = 'Autenticato';
+  }
+
+  async function loadIngredients() {
+    const res = await fetch(API_URL + '/ingredients/');
+    const data = await res.json();
+    const box = document.getElementById('ingredients');
+    box.innerHTML = '';
+    data.forEach(row => {
+      const div = document.createElement('div'); div.className='card';
+      div.textContent = row.id + ' — ' + row.name + ' [' + row.uom_code + ']';
+      box.appendChild(div);
+    });
+  }
+
+  async function addMovement() {
+    if (!token) { alert('Fai login'); return; }
+    const payload = {
+      ingredient_id: parseInt(document.getElementById('mov_ing_id').value),
+      movement: document.getElementById('mov_type').value,
+      qty: parseFloat(document.getElementById('mov_qty').value),
+      note: document.getElementById('mov_note').value || null
+    };
+    const res = await fetch(API_URL + '/stock/movement', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json', 'Authorization': 'Bearer ' + token},
+      body: JSON.stringify(payload)
+    });
+    if (!res.ok) { const t = await res.text(); alert('Errore: ' + t); return; }
+    alert('Movimento registrato');
+  }
+
+  async function loadRecipes() {
+    const res = await fetch(API_URL + '/recipes/');
+    const data = await res.json();
+    const box = document.getElementById('recipes');
+    box.innerHTML = '';
+    data.forEach(row => {
+      const div = document.createElement('div'); div.className='card';
+      div.textContent = row.id + ' — ' + row.name + ' (yield ' + row.output_qty + ' ' + row.output_uom + ')';
+      box.appendChild(div);
+    });
+  }
+
+  document.getElementById('btnLogin').onclick = login;
+  document.getElementById('loadIngredients').onclick = loadIngredients;
+  document.getElementById('btnMov').onclick = addMovement;
+  document.getElementById('loadRecipes').onclick = loadRecipes;
+
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+  </script>
+</body>
+</html>
